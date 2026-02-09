@@ -1,4 +1,5 @@
 import random
+import secrets
 import string
 import threading
 import time
@@ -29,6 +30,7 @@ class Player:
 class GameRoom:
     code: str
     organiser_sid: str
+    organiser_token: str
     password: str
     round_time: int
     images: List[Dict[str, str]]
@@ -193,6 +195,7 @@ def on_create_game(payload):
     room = GameRoom(
         code=code,
         organiser_sid=request.sid,
+        organiser_token=secrets.token_urlsafe(24),
         password=payload.get("password", ""),
         round_time=max(5, min(60, int(payload.get("roundTime", 20)))),
         images=images[:10],
@@ -200,7 +203,7 @@ def on_create_game(payload):
     rooms[code] = room
     socketio.start_background_task(round_timer_worker, code)
 
-    emit("game_created", {"roomCode": code})
+    emit("game_created", {"roomCode": code, "organiserToken": room.organiser_token})
 
 
 @socketio.on("join_room_event")
@@ -223,9 +226,14 @@ def on_join_room_event(payload):
     name = payload.get("name", "Player").strip()[:24] or "Player"
     avatar = payload.get("avatar", "😀")
 
+    organiser_token = payload.get("organiserToken", "")
+    is_organiser = bool(organiser_token) and organiser_token == room.organiser_token
+    if is_organiser:
+        room.organiser_sid = request.sid
+
     room.players[request.sid] = Player(sid=request.sid, name=name, avatar=avatar)
     join_room(code)
-    emit("joined_room", {"roomCode": code, "isOrganiser": request.sid == room.organiser_sid})
+    emit("joined_room", {"roomCode": code, "isOrganiser": is_organiser})
     push_lobby_update(room)
 
 
@@ -233,9 +241,13 @@ def on_join_room_event(payload):
 def on_start_game(payload):
     code = payload.get("roomCode", "").upper()
     room = rooms.get(code)
-    if not room or request.sid != room.organiser_sid:
+    organiser_token = payload.get("organiserToken", "")
+    is_organiser = bool(room) and bool(organiser_token) and organiser_token == room.organiser_token
+    if not room or not is_organiser:
         emit("error_message", {"message": "Only the organiser can start."})
         return
+
+    room.organiser_sid = request.sid
 
     if len(room.players) < 1:
         emit("error_message", {"message": "Need at least one player."})
@@ -269,13 +281,16 @@ def on_submit_guess(payload):
         answer = normalize_guess(room.images[room.current_round]["answer"])
 
         if guess and guess == answer:
-            player.score += room.current_points
+            points_awarded = room.current_points
+            player.score += points_awarded
             room.round_active = False
             socketio.emit(
                 "round_won",
                 {
                     "winner": player.name,
                     "answer": room.images[room.current_round]["answer"],
+                    "pointsAwarded": points_awarded,
+                    "imageData": room.images[room.current_round]["data"],
                     "scoreboard": sorted(serialize_players(room), key=lambda p: p["score"], reverse=True),
                 },
                 room=room.code,

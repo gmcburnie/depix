@@ -21,3 +21,15 @@ python app.py
 ```
 
 Open `http://localhost:5000`.
+
+## Deploy to Fly.io
+This app currently keeps room/game state in memory, so run a single Fly machine.
+
+```bash
+fly auth login
+fly apps create depix # skip if app already exists
+fly deploy
+fly scale count 1
+fly status
+fly logs
+```

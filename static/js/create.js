@@ -56,6 +56,7 @@ document.getElementById('create-game-form').addEventListener('submit', async (ev
 });
 
 socket.on('game_created', (payload) => {
+  sessionStorage.setItem(`organiserToken:${payload.roomCode}`, payload.organiserToken);
   window.location.href = `/room/${payload.roomCode}`;
 });
 
