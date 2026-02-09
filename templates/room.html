@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Room {{ room_code }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<body>
+  <main class="room-layout">
+    <section class="card lobby" id="lobby-panel">
+      <h2>Room {{ room_code }}</h2>
+      <form id="join-room-form">
+        <label>Display name<input id="player-name" maxlength="24" required /></label>
+        <label>Avatar
+          <select id="avatar">
+            <option>😀</option><option>😎</option><option>🤖</option><option>🦊</option><option>🐼</option><option>🐸</option>
+          </select>
+        </label>
+        <label>Password<input id="room-password" type="password" maxlength="24" /></label>
+        <button type="submit">Enter Room</button>
+      </form>
+      <button id="start-game" class="hidden">Start Game</button>
+      <ul id="player-list"></ul>
+    </section>
+
+    <section class="card game hidden" id="game-panel">
+      <h2 id="round-title">Round</h2>
+      <p>Points available: <strong id="points">0</strong> | Time: <strong id="timer">0</strong>s</p>
+      <canvas id="image-canvas" width="640" height="420"></canvas>
+      <form id="guess-form">
+        <input id="guess-input" placeholder="What is this?" required />
+        <button type="submit">Submit guess</button>
+      </form>
+      <p id="round-message"></p>
+    </section>
+
+    <section class="card scores">
+      <h3>Scoreboard</h3>
+      <ul id="score-list"></ul>
+    </section>
+  </main>
+
+  <script>window.ROOM_CODE = "{{ room_code }}";</script>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script src="{{ url_for('static', filename='js/room.js') }}"></script>
+</body>
+</html>

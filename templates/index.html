@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Depix Party</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<body>
+  <main class="card home">
+    <h1>Depix Party</h1>
+    <p>Multiplayer image guessing game.</p>
+    <div class="actions">
+      <a class="button" href="{{ url_for('create') }}">Create Game</a>
+    </div>
+    <form id="join-form" class="join-form">
+      <input id="room-code" maxlength="5" placeholder="Room code" required />
+      <button type="submit">Join Room</button>
+    </form>
+  </main>
+  <script>
+    document.getElementById('join-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const code = document.getElementById('room-code').value.trim().toUpperCase();
+      if (code) {
+        window.location.href = `/room/${code}`;
+      }
+    });
+  </script>
+</body>
+</html>
