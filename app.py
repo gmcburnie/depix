@@ -1,8 +1,12 @@
+import base64
+import binascii
 import random
+import re
 import secrets
 import string
 import threading
 import time
+from difflib import SequenceMatcher
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
@@ -15,6 +19,24 @@ socketio = SocketIO(app, cors_allowed_origins="*")
 
 PIXEL_STEPS = [60, 45, 30, 20, 10, 0]
 MAX_POINTS = 100
+MAX_IMAGES_PER_GAME = 20
+MAX_IMAGE_BYTES = 1024 * 1024
+ALLOWED_IMAGE_TYPES = {"image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"}
+DATA_URL_RE = re.compile(r"^data:(?P<mime>image/[a-zA-Z0-9.+-]+);base64,(?P<data>.+)$")
+AVATAR_IDS = {
+    "cat",
+    "dog",
+    "fox",
+    "frog",
+    "panda",
+    "monkey",
+    "octopus",
+    "dino",
+    "trex",
+    "robot",
+    "alien",
+    "monster",
+}
 
 
 @dataclass
@@ -58,7 +80,27 @@ def generate_room_code(length: int = 5) -> str:
 
 
 def normalize_guess(text: str) -> str:
-    return " ".join(text.strip().lower().split())
+    cleaned = "".join(ch.lower() if ch.isalnum() or ch.isspace() else " " for ch in text)
+    return " ".join(cleaned.strip().split())
+
+
+def is_correct_guess(guess: str, answer: str) -> bool:
+    if not guess or not answer:
+        return False
+    if guess == answer:
+        return True
+
+    compact_guess = guess.replace(" ", "")
+    compact_answer = answer.replace(" ", "")
+    if compact_guess == compact_answer:
+        return True
+
+    if len(compact_answer) >= 6 and (compact_guess in compact_answer or compact_answer in compact_guess):
+        return True
+
+    ratio = SequenceMatcher(None, compact_guess, compact_answer).ratio()
+    threshold = 0.9 if len(compact_answer) <= 5 else 0.82
+    return ratio >= threshold
 
 
 def serialize_players(room: GameRoom) -> List[Dict[str, str]]:
@@ -71,6 +113,37 @@ def serialize_players(room: GameRoom) -> List[Dict[str, str]]:
         }
         for player in room.players.values()
     ]
+
+
+def validate_uploaded_images(raw_images) -> Optional[str]:
+    if not isinstance(raw_images, list) or not raw_images:
+        return "Upload at least one image."
+    if len(raw_images) > MAX_IMAGES_PER_GAME:
+        return f"Maximum {MAX_IMAGES_PER_GAME} images per room."
+
+    for idx, image in enumerate(raw_images, start=1):
+        if not isinstance(image, dict):
+            return f"Image {idx} is invalid."
+        answer = str(image.get("answer", "")).strip()
+        if not answer:
+            return f"Image {idx} is missing an answer."
+
+        data_url = str(image.get("data", ""))
+        match = DATA_URL_RE.match(data_url)
+        if not match:
+            return f"Image {idx} has an incompatible format. Use PNG, JPG, WEBP, or GIF."
+        mime = match.group("mime").lower()
+        if mime not in ALLOWED_IMAGE_TYPES:
+            return f"Image {idx} has an incompatible format. Use PNG, JPG, WEBP, or GIF."
+
+        try:
+            raw = base64.b64decode(match.group("data"), validate=True)
+        except (binascii.Error, ValueError):
+            return f"Image {idx} could not be read."
+        if len(raw) > MAX_IMAGE_BYTES:
+            return f"Image {idx} is too large. Max size is 1MB."
+
+    return None
 
 
 def push_lobby_update(room: GameRoom) -> None:
@@ -111,6 +184,7 @@ def start_round(room: GameRoom) -> None:
 
 def push_round_state(room: GameRoom) -> None:
     image = room.images[room.current_round]
+    clue = str(image.get("clue", "")).strip()[:80]
     socketio.emit(
         "round_state",
         {
@@ -118,6 +192,7 @@ def push_round_state(room: GameRoom) -> None:
             "totalRounds": len(room.images),
             "pixelSize": PIXEL_STEPS[room.stage_index],
             "imageData": image["data"],
+            "clue": clue,
             "points": room.current_points,
             "timeRemaining": room.round_time,
             "scoreboard": sorted(serialize_players(room), key=lambda p: p["score"], reverse=True),
@@ -187,8 +262,9 @@ def room(code: str):
 @socketio.on("create_game")
 def on_create_game(payload):
     images = payload.get("images", [])
-    if not images:
-        emit("error_message", {"message": "Upload at least one image."})
+    image_error = validate_uploaded_images(images)
+    if image_error:
+        emit("error_message", {"message": image_error})
         return
 
     code = generate_room_code()
@@ -198,7 +274,7 @@ def on_create_game(payload):
         organiser_token=secrets.token_urlsafe(24),
         password=payload.get("password", ""),
         round_time=max(5, min(60, int(payload.get("roundTime", 20)))),
-        images=images[:10],
+        images=images[:MAX_IMAGES_PER_GAME],
     )
     rooms[code] = room
     socketio.start_background_task(round_timer_worker, code)
@@ -224,7 +300,9 @@ def on_join_room_event(payload):
         return
 
     name = payload.get("name", "Player").strip()[:24] or "Player"
-    avatar = payload.get("avatar", "😀")
+    avatar = str(payload.get("avatar", "robot")).strip().lower()
+    if avatar not in AVATAR_IDS:
+        avatar = "robot"
 
     organiser_token = payload.get("organiserToken", "")
     is_organiser = bool(organiser_token) and organiser_token == room.organiser_token
@@ -280,7 +358,7 @@ def on_submit_guess(payload):
         guess = normalize_guess(payload.get("guess", ""))
         answer = normalize_guess(room.images[room.current_round]["answer"])
 
-        if guess and guess == answer:
+        if is_correct_guess(guess, answer):
             points_awarded = room.current_points
             player.score += points_awarded
             room.round_active = False
@@ -289,6 +367,7 @@ def on_submit_guess(payload):
                 {
                     "winner": player.name,
                     "answer": room.images[room.current_round]["answer"],
+                    "clue": str(room.images[room.current_round].get("clue", "")).strip()[:80],
                     "pointsAwarded": points_awarded,
                     "imageData": room.images[room.current_round]["data"],
                     "scoreboard": sorted(serialize_players(room), key=lambda p: p["score"], reverse=True),
@@ -297,7 +376,7 @@ def on_submit_guess(payload):
             )
             should_advance = True
         else:
-            emit("guess_result", {"correct": False})
+            emit("guess_result", {"correct": False, "guess": str(payload.get("guess", "")).strip()[:60]})
             should_advance = False
 
     if should_advance:

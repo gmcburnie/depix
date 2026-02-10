@@ -1,4 +1,4 @@
-# Depix Party
+# PixlPop
 
 A Flask + Socket.IO multiplayer game where players guess a progressively unpixelated image.
 

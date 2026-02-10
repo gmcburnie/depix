@@ -3,35 +3,37 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Room {{ room_code }}</title>
+  <title>PixlPop | Room {{ room_code }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
 </head>
 <body>
   <canvas id="confetti-canvas"></canvas>
   <main class="room-layout">
     <section class="card lobby" id="lobby-panel">
-      <h2>Room {{ room_code }}</h2>
+      <h2>PixlPop {{ room_code }}</h2>
       <form id="join-room-form">
-        <label>Display name<input id="player-name" maxlength="24" required /></label>
-        <label>Avatar
-          <select id="avatar">
-            <option>😀</option><option>😎</option><option>🤖</option><option>🦊</option><option>🐼</option><option>🐸</option>
-          </select>
-        </label>
-        <label>Password<input id="room-password" type="password" maxlength="24" /></label>
-        <button type="submit">Enter Room</button>
+        <label>Name tag<input id="player-name" maxlength="24" required /></label>
+        <label for="avatar-trigger">Avatar</label>
+        <div id="avatar-dropdown" class="avatar-dropdown">
+          <button type="button" id="avatar-trigger" class="avatar-trigger" aria-haspopup="listbox" aria-expanded="false"></button>
+          <div id="avatar-menu" class="avatar-menu hidden" role="listbox" aria-label="Choose avatar"></div>
+          <input id="avatar" type="hidden" value="cat" />
+        </div>
+        <label>Lock code<input id="room-password" type="password" maxlength="24" /></label>
+        <button type="submit">Enter Arena</button>
       </form>
-      <button id="start-game" class="hidden">Start Game</button>
+      <button id="start-game" class="hidden">Start Smash</button>
       <ul id="player-list"></ul>
     </section>
 
     <section class="card game hidden" id="game-panel">
       <h2 id="round-title">Round</h2>
-      <p>Points available: <strong id="points">0</strong> | Time: <strong id="timer">0</strong>s</p>
+      <p>Points: <strong id="points">0</strong> | Timer: <strong id="timer">0</strong>s</p>
+      <p id="round-clue" class="round-clue hidden"></p>
       <canvas id="image-canvas" width="640" height="420"></canvas>
       <form id="guess-form">
-        <input id="guess-input" placeholder="What is this?" required />
-        <button type="submit">Submit guess</button>
+        <input id="guess-input" placeholder="TYPE YOUR GUESS" required />
+        <button type="submit">Guess</button>
       </form>
       <p id="round-message"></p>
     </section>
@@ -41,6 +43,7 @@
       <ul id="score-list"></ul>
     </section>
   </main>
+  <div id="guess-popups" class="guess-popups" aria-live="polite"></div>
 
   <script>window.ROOM_CODE = "{{ room_code }}";</script>
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>

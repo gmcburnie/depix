@@ -3,23 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Create Game</title>
+  <title>Create PixlPop Room</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
 </head>
 <body>
   <main class="card">
-    <h1>Create a Game</h1>
-    <p>Add up to 10 images and matching answers.</p>
+    <h1>Create PixlPop</h1>
+    <p>Load up to 20 images (max 1MB each) and answers.</p>
     <form id="create-game-form">
-      <label>Room password (optional)
+      <label>Room lock (optional)
         <input id="password" type="password" maxlength="24" />
       </label>
-      <label>Round step timer (seconds)
+      <label>Round timer (seconds)
         <input id="round-time" type="number" min="5" max="60" value="20" required />
       </label>
       <section id="image-list"></section>
       <button type="button" id="add-image" class="secondary">Add Image</button>
-      <button type="submit">Create Room</button>
+      <button type="submit">Launch Room</button>
     </form>
     <p id="create-status"></p>
   </main>
